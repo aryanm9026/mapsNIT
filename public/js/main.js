@@ -376,90 +376,175 @@ document.querySelectorAll(".btn, .member-link, .social-link").forEach((el) => {
 
 // sphinx-events
 function getEventDateString(dateObj) {
-    const day = dateObj.getDate();
-    const month = dateObj.toLocaleString('en-US', { month: 'short' }).toUpperCase();
-    return `${day}${month}`;
+  const day = dateObj.getDate();
+  const month = dateObj.toLocaleString("en-US", { month: "short" }).toUpperCase();
+  return `${day}${month}`;
 }
 
 /**
- * Finds all events scheduled for a specific date.
+ * Finds all events scheduled for a specific date (safe-guarded against missing data).
  */
 function findEventsForDate(dateString) {
-    return extractedEvents.filter(event => event.dates.includes(dateString));
+  if (typeof extractedEvents === "undefined" || !Array.isArray(extractedEvents)) {
+    return [];
+  }
+  return extractedEvents.filter((event) => event.dates && event.dates.includes(dateString));
 }
 
 /**
  * Creates and shows the popup modal with the list of events.
  */
 function showEventsPopup(events) {
-    const modal = document.getElementById('events-modal');
-    const eventListElement = document.getElementById('events-list');
-    const noEventsMessage = document.getElementById('no-events-msg');
+  const modal = document.getElementById("events-modal");
+  const eventListElement = document.getElementById("events-list");
+  const noEventsMessage = document.getElementById("no-events-msg");
 
-    if (!modal || !eventListElement || !noEventsMessage) {
-        console.error("Modal elements not found!");
-        return;
-    }
+  if (!modal || !eventListElement || !noEventsMessage) {
+    return;
+  }
 
-    // Clear any old event items
-    eventListElement.innerHTML = '';
+  // Clear any old event items
+  eventListElement.innerHTML = "";
 
-    if (events.length === 0) {
-        // No events, show the "no events" message
-        eventListElement.classList.add('hidden');
-        noEventsMessage.classList.remove('hidden');
-    } else {
-        // We have events, hide the "no events" message
-        eventListElement.classList.remove('hidden');
-        noEventsMessage.classList.add('hidden');
+  if (events.length === 0) {
+    eventListElement.classList.add("hidden");
+    noEventsMessage.classList.remove("hidden");
+  } else {
+    eventListElement.classList.remove("hidden");
+    noEventsMessage.classList.add("hidden");
 
-        // Create and add each event to the list
-        events.forEach(event => {
-            const li = document.createElement('li');
-            li.className = 'bg-gray-800 p-4 rounded-lg shadow-md';
-            li.innerHTML = `
-                <h3 class="font-bold text-lg text-amber-400">${event.eventName}</h3>
-                <p class="text-sm text-gray-300">Venue: ${event.venue}</p>
-            `;
-            eventListElement.appendChild(li);
-        });
-    }
+    events.forEach((event) => {
+      const li = document.createElement("li");
+      li.className = "bg-gray-800 p-4 rounded-lg shadow-md";
+      li.innerHTML = `
+        <h3 class="font-bold text-lg text-amber-400">${event.eventName}</h3>
+        <p class="text-sm text-gray-300">Venue: ${event.venue}</p>
+      `;
+      eventListElement.appendChild(li);
+    });
+  }
 
-    // Show the modal
-    modal.classList.remove('hidden');
+  modal.classList.remove("hidden");
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    // CHANGED: Use actual current date instead of hardcoded date
-    let dateToCheck = new Date();
-    
-    // For testing specific dates, uncomment one of these:
-    // dateToCheck = new Date("November 7, 2025");
-    // dateToCheck = new Date("November 8, 2025");
-    
-    console.log("Checking events for:", dateToCheck);
+document.addEventListener("DOMContentLoaded", () => {
+  // Safe Events Lookup
+  try {
+    const dateToCheck = new Date();
     const todayString = getEventDateString(dateToCheck);
-    console.log("Date string:", todayString);
     const todaysEvents = findEventsForDate(todayString);
-    console.log("Found events:", todaysEvents);
-
-    // Always show the popup (even if no events) on every page load
     showEventsPopup(todaysEvents);
+  } catch (err) {
+    console.warn("Event popup skipped:", err);
+  }
 
-    // Add click listener for the close button
-    const closeModalBtn = document.getElementById('close-modal-btn');
-    const modal = document.getElementById('events-modal');
+  const closeModalBtn = document.getElementById("close-modal-btn");
+  const modal = document.getElementById("events-modal");
 
-    if(closeModalBtn && modal) {
-        closeModalBtn.addEventListener('click', () => {
-            modal.classList.add('hidden');
-        });
-        
-        // Optional: Close modal by clicking on the dark background
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) {
-                modal.classList.add('hidden');
-            }
-        });
+  if (closeModalBtn && modal) {
+    closeModalBtn.addEventListener("click", () => {
+      modal.classList.add("hidden");
+    });
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.classList.add("hidden");
+      }
+    });
+  }
+
+  // ==========================================
+  // LIVE SHUTTLE TRACKING CLIENT
+  // ==========================================
+  const shuttles = {};
+
+  const shuttleIcon = L.divIcon({
+    className: "shuttle-marker",
+    html: `<div style="font-size: 26px; transform-origin: center; display: inline-block; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));">🚌</div>`,
+    iconSize: [30, 30],
+    iconAnchor: [15, 15],
+  });
+
+  function lerp(start, end, t) {
+    return start + (end - start) * t;
+  }
+
+  function animateMarkerTo(shuttleId, targetLat, targetLng, heading, duration = 1500) {
+    const item = shuttles[shuttleId];
+    if (!item) return;
+
+    if (item.animFrameId) {
+      cancelAnimationFrame(item.animFrameId);
     }
+
+    const currentLatLng = item.marker.getLatLng();
+    const startLat = currentLatLng.lat;
+    const startLng = currentLatLng.lng;
+    const startTime = performance.now();
+
+    const iconEl = item.marker.getElement();
+    if (iconEl && heading) {
+      const inner = iconEl.querySelector("div");
+      if (inner) inner.style.transform = `rotate(${heading}deg)`;
+    }
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+
+      const lat = lerp(startLat, targetLat, progress);
+      const lng = lerp(startLng, targetLng, progress);
+      item.marker.setLatLng([lat, lng]);
+
+      if (progress < 1) {
+        item.animFrameId = requestAnimationFrame(frame);
+      }
+    }
+
+    item.animFrameId = requestAnimationFrame(frame);
+  }
+
+  function upsertShuttle(data) {
+    const { shuttleId, lat, lng, heading } = data;
+
+    if (!shuttles[shuttleId]) {
+      const marker = L.marker([lat, lng], { icon: shuttleIcon }).addTo(map);
+      marker.bindPopup(`<b>Campus Shuttle</b><br>ID: ${shuttleId}`);
+      shuttles[shuttleId] = { marker, animFrameId: null };
+    } else {
+      animateMarkerTo(shuttleId, lat, lng, heading);
+    }
+  }
+
+  function removeShuttle(shuttleId) {
+    if (shuttles[shuttleId]) {
+      if (shuttles[shuttleId].animFrameId) {
+        cancelAnimationFrame(shuttles[shuttleId].animFrameId);
+      }
+      map.removeLayer(shuttles[shuttleId].marker);
+      delete shuttles[shuttleId];
+    }
+  }
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const socket = new WebSocket(`${protocol}//${window.location.host}`);
+
+  socket.onopen = () => console.log("🚌 Shuttle WebSocket connected");
+
+  socket.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      console.log("📍 WS Received:", msg); // <-- Add this debug log
+
+      if (msg.type === "snapshot") {
+        msg.shuttles.forEach((s) => upsertShuttle(s));
+      } else if (msg.type === "position") {
+        upsertShuttle(msg.data);
+      } else if (msg.type === "remove") {
+        removeShuttle(msg.shuttleId);
+      }
+    } catch (e) {
+      console.error("Error parsing WebSocket message:", e);
+    }
+  };
 });

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MapsNIT Driver Console</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 24px;
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 90vh;
+      justify-content: center;
+    }
+    .card {
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 360px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    h2 { margin-top: 0; font-size: 1.3rem; }
+    label { display: block; margin-bottom: 6px; font-size: 0.85rem; color: #94a3b8; }
+    input {
+      width: 100%;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: white;
+      margin-bottom: 16px;
+      box-sizing: border-box;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-bottom: 12px;
+    }
+    .btn-start { background: #22c55e; color: #022c22; }
+    .btn-stop { background: #ef4444; color: #450a0a; }
+    .status {
+      margin-top: 14px;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>🚌 Shuttle Driver Console</h2>
+    
+    <label for="shuttleId">Shuttle ID</label>
+    <input type="text" id="shuttleId" value="shuttle-1" />
+
+    <button id="toggleBtn" class="btn-start">Start Sharing Location</button>
+
+    <div class="status" id="statusBox">Status: Idle</div>
+  </div>
+
+  <script>
+    const AUTH_SECRET = "mnit_shuttle_2026";
+    let watchId = null;
+    let wakeLock = null;
+    let lastCoords = null;
+
+    const toggleBtn = document.getElementById("toggleBtn");
+    const statusBox = document.getElementById("statusBox");
+    const shuttleIdInput = document.getElementById("shuttleId");
+
+    // Haversine distance in meters to reject stationary drift
+    function calcDistance(lat1, lon1, lat2, lon2) {
+      const R = 6371e3;
+      const φ1 = (lat1 * Math.PI) / 180;
+      const φ2 = (lat2 * Math.PI) / 180;
+      const Δφ = ((lat2 - lat1) * Math.PI) / 180;
+      const Δλ = ((lon2 - lon1) * Math.PI) / 180;
+      const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    async function requestWakeLock() {
+      try {
+        if ("wakeLock" in navigator) {
+          wakeLock = await navigator.wakeLock.request("screen");
+        }
+      } catch (err) {
+        console.warn("WakeLock error:", err);
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (wakeLock !== null && document.visibilityState === "visible") {
+        requestWakeLock();
+      }
+    });
+
+    async function sendLocation(pos) {
+      const { latitude, longitude, heading, speed, accuracy } = pos.coords;
+      
+      // Ignore poor accuracy fixes (> 35m)
+      if (accuracy > 35) return;
+
+      // Reject stationary jitter (< 6 meters displacement)
+      if (lastCoords) {
+        const dist = calcDistance(lastCoords.lat, lastCoords.lng, latitude, longitude);
+        if (dist < 1.5 && (speed === null || speed < 0.5)) {
+          return;
+        }
+      }
+
+      lastCoords = { lat: latitude, lng: longitude };
+
+      const payload = {
+        shuttleId: shuttleIdInput.value.trim(),
+        lat: latitude,
+        lng: longitude,
+        heading: heading || 0,
+        speed: speed || 0,
+        timestamp: Date.now()
+      };
+
+      try {
+        const res = await fetch("/api/location", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-shuttle-auth": AUTH_SECRET
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          statusBox.innerHTML = `Active • Lat: ${latitude.toFixed(5)}, Lng: ${longitude.toFixed(5)}<br>Accuracy: ±${Math.round(accuracy)}m`;
+        } else {
+          statusBox.textContent = `Server responded: ${res.status}`;
+        }
+      } catch (err) {
+        statusBox.textContent = `Network Error: ${err.message}`;
+      }
+    }
+
+    // Toggle click handler marked async so await works properly
+    toggleBtn.addEventListener("click", async () => {
+      if (watchId !== null) {
+        // --- STOP SHARING ---
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+        if (wakeLock) {
+          await wakeLock.release();
+          wakeLock = null;
+        }
+
+        // Inform server to remove marker
+        try {
+          await fetch("/api/location/stop", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-shuttle-auth": AUTH_SECRET,
+            },
+            body: JSON.stringify({ shuttleId: shuttleIdInput.value.trim() }),
+          });
+        } catch (err) {
+          console.error("Failed to notify stop:", err);
+        }
+
+        toggleBtn.textContent = "Start Sharing Location";
+        toggleBtn.className = "btn-start";
+        statusBox.textContent = "Status: Stopped (Offline)";
+        shuttleIdInput.disabled = false;
+      } else {
+        // --- START SHARING ---
+        if (!navigator.geolocation) {
+          return alert("Geolocation is not supported by this browser.");
+        }
+        shuttleIdInput.disabled = true;
+        await requestWakeLock();
+
+        watchId = navigator.geolocation.watchPosition(
+          sendLocation,
+          (err) => {
+            statusBox.textContent = `GPS Error (${err.code}): ${err.message}`;
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 1000,
+            timeout: 10000
+          }
+        );
+
+        toggleBtn.textContent = "Stop Sharing Location";
+        toggleBtn.className = "btn-stop";
+        statusBox.textContent = "Acquiring GPS fix...";
+      }
+    });
+  </script>
+</body>
+</html>
