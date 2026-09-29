@@ -29,7 +29,7 @@ You can search of any professor's office, building name, lab name (even acessibl
 
 - Leopard siting alerts and area highlights.
 
-- Oncampus vehicle service live location.
+- Oncampus vehicle service live location that we are currently building.
 
 - Online order platform for central canteen integration 🔥
 
