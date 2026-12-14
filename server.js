@@ -1,50 +1,30 @@
-const path = require("path");
-const express = require("express");
-const fs = require("fs");
-const turf = require("@turf/turf");
-const GeoJSONPathFinder = require("geojson-path-finder").default;
+import express from 'express'
+import { createServer } from 'node:http'
+import { fileURLToPath } from 'node:url'
+import shuttles from './server/shuttles.js'
 
-const app = express();
-const PORT = process.env.PORT || 3000;
+const app = express()
+const server = createServer(app)
+const dev = process.argv.includes('--dev')
+const port = Number(process.env.PORT || 3000)
 
-app.use(express.json());
+app.disable('x-powered-by')
+app.use('/api', shuttles, (_req, res) => res.status(404).json({ error: 'Unknown endpoint' }))
 
-app.use(express.static(path.join(__dirname, "public")));
+if (dev) {
+  const { createServer: createViteServer } = await import('vite')
+  const vite = await createViteServer({
+    server: {
+      middlewareMode: true,
+      hmr: { server },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**'] },
+    },
+  })
+  app.use(vite.middlewares)
+} else {
+  app.use(express.static(fileURLToPath(new URL('./dist', import.meta.url))))
+}
 
-const paths = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "./public/data/paths.geojson"))
-);
-const pathFinder = new GeoJSONPathFinder(paths);
-
-app.post("/route", (req, res) => {
-  console.log("BODY RECEIVED:", req.body);
-
-  const { start, end } = req.body;
-
-  if (!start || !end) {
-    return res.status(400).json({ error: "Missing start or end" });
-  }
-
-
-  try {
-    let lund = [75.8105302,26.8589208];
-    const route = pathFinder.findPath(
-      turf.point(start), // [lng, lat]
-      turf.point(lund)    // [lng, lat]
-    );
-
-    if (!route) {
-      return res.status(404).json({ error: "No route found" });
-    }
-
-    res.json({ path: route.path });
-  } catch (err) {
-    console.error("💥 Server error:", err);
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
-
-// Start server
-app.listen(PORT, () => {
-  console.log(`MNIT Map server running → http://localhost:${PORT}`);
-});
+server.listen(port, process.env.HOST || (dev ? 'localhost' : '0.0.0.0'), () => {
+  console.log(`MapsNIT running at http://localhost:${port}`)
+})

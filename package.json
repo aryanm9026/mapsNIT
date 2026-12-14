@@ -1,22 +1,27 @@
 {
-  "name": "college-map",
-  "version": "1.0.0",
-  "main": "server.js",
-  "scripts": {
-    "dev": "nodemon server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "type": "commonjs",
-  "author": "",
+  "name": "mapsnit",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
   "license": "ISC",
-  "description": "",
+  "engines": { "node": ">=22.14.0" },
+  "scripts": {
+    "dev": "node server.js --dev",
+    "build": "vite build",
+    "start": "node server.js",
+    "test": "node --test",
+    "driver:add": "node server/add-driver.js"
+  },
   "dependencies": {
-    "@turf/turf": "^7.2.0",
-    "dotenv": "^17.2.1",
+    "@fontsource-variable/dm-sans": "^5.2.5",
     "express": "^5.1.0",
-    "geojson-path-finder": "^2.0.2",
     "leaflet": "^1.9.4",
-    "nodemon": "^3.1.10",
-    "turf": "^3.0.14"
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.1",
+    "vite": "^7.3.1"
   }
 }

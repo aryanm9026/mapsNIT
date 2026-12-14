@@ -1,0 +1,64 @@
+#campus-map {
+  --outside: #777d86 0%, #555b65 46%, #353841 76%, #212328 100%;
+  --map-focus: calc(50% + (var(--panel) + var(--edge)) / 2) 50%;
+  --dot: rgb(255 255 255 / 10%);
+  position: absolute; inset: 0; z-index: 0; font: inherit; outline: none;
+  background:
+    radial-gradient(circle, var(--dot) .8px, transparent 1.1px) 0 0 / 22px 22px,
+    radial-gradient(ellipse farthest-corner at var(--map-focus), var(--outside));
+}
+[data-theme=night] #campus-map {
+  --outside: #2a303b 0%, #191c24 42%, #0d0e13 72%, #050608 100%;
+  --dot: rgb(255 255 255 / 7%);
+}
+.collapsed #campus-map { --map-focus: 50% 50% }
+@media (max-width: 760px) {
+  #campus-map { --map-focus: 50% 35% }
+}
+.map-anchor { overflow: visible }
+.map-anchor>div { position: relative }
+.pin { pointer-events: auto; position: absolute; top: 0; left: 0; transform: translate(-50%, -16px); flex-direction: column; gap: 3px; cursor: pointer }
+.pin.above { flex-direction: column-reverse; transform: translate(-50%, calc(-100% + 16px)) }
+.pin-icon {
+  border-radius: 50%; height: 32px; width: 32px; display: grid; place-items: center;
+  background: var(--tint); border: 2.5px solid white; color: white;
+  box-shadow: 0 1px 5px #25293e35, 0 2px 3px #25293e1b;
+  transition: transform .2s;
+}
+.pin-name {
+  color: #33394b; font-weight: 740; letter-spacing: -.18px; line-height: 1.15; font-size: 13px;
+  width: max-content; max-width: 123px; text-align: center; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  paint-order: stroke fill; -webkit-text-stroke: 3px var(--inverse); padding: 2px 3px;
+}
+.pin:hover .pin-icon, .pin:focus-visible .pin-icon { transform: translateY(-3px) scale(1.1) }
+.pin.minor { transform: translate(-50%, -12px); gap: 1px }
+.pin.minor .pin-icon { width: 24px; height: 24px; border-width: 2px }
+.pin.minor .pin-name { font-size: 12px; font-weight: 660; color: #484d57 }
+.pin.active, .pin.bus { transform: translate(-50%, -21px); gap: 6px }
+.pin.active .pin-icon, .pin.bus .pin-icon { background: var(--solid); width: 42px; height: 42px; box-shadow: 0 0 0 7px #6845ff37, 0 3px 10px #342f7150 }
+.pin.active .pin-name, .pin.bus .pin-name { background: var(--bg); color: var(--ink); padding: 6px 11px; line-height: 1.35; border-radius: 10px; box-shadow: var(--shadow); -webkit-text-stroke: 0; max-width: 165px }
+.pin.bus .pin-icon { background: #009c77; box-shadow: 0 0 0 7px #03b58e38, 0 2px 5px #19424230 }
+.vehicle { transition: transform 1s linear }
+[data-theme=night] .pin-name { color: #f7f8ff }
+.current-dot { width: 20px; height: 20px; position: absolute; transform: translate(-50%,-50%); border-radius: 50%; border: 3px solid white; background: #1a79ff; box-shadow: 0 0 0 10px #1a79ff30, 0 2px 7px #0002 }
+.layers-control { position: absolute; top: var(--edge); right: var(--edge); display: flex; flex-direction: column; align-items: flex-end; gap: 10px; z-index: 3 }
+.layers-button, .reopen { font-size: 14px; font-weight: 640; height: 45px; padding: 0 17px; gap: 9px }
+.reopen { position: absolute; top: var(--edge); left: var(--edge) }
+.layer-menu { padding: 7px; min-width: 175px }
+.layer-menu label { display: flex; align-items: center; justify-content: space-between; border-radius: 9px; cursor: pointer; padding: 10px; font-size: 14px; font-weight: 540 }
+.layer-menu label:hover { background: var(--muted) }
+.layer-menu input { width: 17px; height: 17px; accent-color: var(--accent) }
+.map-controls { position: absolute; right: var(--edge); bottom: 55px; display: flex; flex-direction: column; gap: 12px }
+.map-button { width: 46px; height: 46px; border-radius: 14px }
+.map-button.locate { color: var(--accent) }
+.locating svg { animation: pulse .9s infinite alternate }
+@keyframes pulse { to { opacity: .35 } }
+.zoom-pair { display: grid; overflow: hidden }
+.zoom-pair button { border-radius: 0 }
+.zoom-pair::before { content: ''; position: absolute; left: 10px; right: 10px; height: 1px; align-self: center; background: var(--fine) }
+.attribution { position: absolute; bottom: 8px; right: 10px; line-height: 1 }
+.attribution a { color: #606673; font-size: 10px; background: #ffffffc9; border-radius: 4px; padding: 2px 5px; text-decoration: none }
+.attribution a:hover { text-decoration: underline }
+.leaflet-control-scale { margin: 0 174px 8px 0!important }
+.leaflet-control-scale-line { color: white; border-color: currentColor; border-width: 0 1.5px 1.5px; border-style: solid; background: rgb(12 15 23 / 42%); text-align: center; font-size: 11px; font-weight: 580; letter-spacing: .1px; text-shadow: none }
